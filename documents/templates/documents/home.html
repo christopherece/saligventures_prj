@@ -1,0 +1,192 @@
+{% extends 'base.html' %}
+
+{% block content %}
+  <div class="row">
+
+  <div class="row">
+    <div class="col s12 m4">
+      <h4>Folders</h4>
+      <div class="collection">
+        {% for folder in all_folders %}
+          <div class="collection-item" style="display:flex;align-items:center;justify-content:space-between;">
+            <a href="{% url 'folder_view' folder.id %}" style="flex:1;">{{ folder.name }}</a>
+            <a href="#" class="star-folder" data-folder-id="{{ folder.id }}" title="Star/Unstar">
+              <i class="material-icons yellow-text text-darken-3">{{ folder.starred|yesno:'star,star_border' }}</i>
+            </a>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="col s12 m8">
+      <h4>Documents</h4>
+
+  <form id="upload-form" action="{% url 'upload_document' %}" method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <div class="input-field">
+      <input id="title" type="text" name="title" required>
+      <label for="title">Title</label>
+    </div>
+    <div class="input-field">
+      <textarea id="description" class="materialize-textarea" name="description"></textarea>
+      <label for="description">Description</label>
+    </div>
+    <div class="input-field">
+      <input id="tags" type="text" name="tags">
+      <label for="tags">Tags (comma-separated)</label>
+    </div>
+    <div class="input-field">
+      <select name="folder">
+        {% for folder in all_folders %}
+          <option value="{{ folder.id }}" {% if current_folder and current_folder.id == folder.id %}selected{% endif %}>{{ folder.name }}</option>
+        {% endfor %}
+      </select>
+      <label>Folder</label>
+    </div>
+    <div class="file-field input-field">
+      <div class="btn">
+        <span>File</span>
+        <input type="file" name="document" multiple>
+      </div>
+      <div class="file-path-wrapper">
+        <input class="file-path validate" type="text" placeholder="Upload one or more files">
+      </div>
+    </div>
+    <button class="btn waves-effect waves-light" type="submit" name="action">Upload
+      <i class="material-icons right">send</i>
+    </button>
+  </form>
+
+  </div>
+  </div>
+
+  <ul id="document-list" class="collection responsive-table" style="overflow-x:auto;">
+    {% for doc in documents %}
+      <li class="collection-item avatar">
+        <i class="material-icons circle">insert_drive_file</i>
+        <span class="title">{{ doc.title }}</span>
+        <a href="#" class="star-doc" data-doc-id="{{ doc.id }}" title="Star/Unstar">
+          <i class="material-icons yellow-text text-darken-3">{{ doc.starred|yesno:'star,star_border' }}</i>
+        </a>
+        <p>{{ doc.description }}<br>
+           Uploaded by {{ doc.user.username }} on {{ doc.uploaded_at|date:"Y-m-d H:i" }}
+        </p>
+        <div class="tags">
+          {% for tag in doc.tags.all %}
+            <div class="chip">{{ tag.name }}</div>
+          {% endfor %}
+        </div>
+        <a href="#" class="secondary-content preview-btn" title="Preview" data-url="{{ doc.document.url }}"><i class="material-icons">visibility</i></a>
+        <a href="{{ doc.document.url }}" download class="secondary-content" style="margin-right: 30px;" title="Download"><i class="material-icons">download</i></a>
+        {% if doc.versions.exists %}
+        <div style="margin-top:10px;">
+          <strong>Versions:</strong>
+          <ul style="margin:0; padding-left:1em;">
+            {% for v in doc.versions.all %}
+              <li style="font-size:0.9em;">
+                v{{ v.version }} ({{ v.uploaded_at|date:"Y-m-d H:i" }})
+                <a href="#" class="preview-btn" title="Preview" data-url="{{ v.file.url }}"><i class="material-icons" style="font-size:16px;vertical-align:middle;">visibility</i></a>
+                <a href="{{ v.file.url }}" download title="Download"><i class="material-icons" style="font-size:16px;vertical-align:middle;">download</i></a>
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+{% endblock %}
+
+{% block javascript %}
+<script>
+$(document).ready(function() {
+  $('select').formSelect();
+
+  $('#upload-form').on('submit', function(event) {
+    event.preventDefault();
+    var formData = new FormData(this);
+    $.ajax({
+      url: $(this).attr('action'),
+      type: 'POST',
+      data: formData,
+      processData: false,
+      contentType: false,
+      success: function(data) {
+        $('#upload-form')[0].reset();
+        $('.file-path').val('');
+        M.toast({html: 'Upload successful!', displayLength: 2000});
+        data.documents.forEach(function(doc) {
+          var newDoc = `
+            <li class="collection-item avatar">
+              <i class="material-icons circle">insert_drive_file</i>
+              <span class="title">${doc.title}</span>
+              <p>${doc.description}<br>
+                 Uploaded by ${doc.user} on ${doc.uploaded_at}
+              </p>
+              <div class="tags">
+                ${doc.tags.map(tag => `<div class="chip">${tag}</div>`).join('')}
+              </div>
+              <a href="${doc.url}" target="_blank" class="secondary-content"><i class="material-icons">visibility</i></a>
+              <a href="javascript:window.print();" class="secondary-content" style="margin-right: 30px;"><i class="material-icons">print</i></a>
+            </li>
+          `;
+          $('#document-list').append(newDoc);
+        });
+      },
+      error: function() {
+        M.toast({html: 'An error occurred during upload.', classes: 'red'});
+      }
+    });
+  });
+});
+// Inline preview for PDFs/images
+$(document).on('click', '.preview-btn', function(e) {
+  e.preventDefault();
+  var url = $(this).data('url');
+  var filename = url.split('?')[0].split('#')[0];
+  var ext = filename.split('.').pop().toLowerCase();
+  var previewHtml = '';
+  if (["jpg","jpeg","png","gif","bmp","webp","svg"].includes(ext)) {
+    previewHtml = '<img src="'+url+'" style="max-width:100%;max-height:70vh;">';
+  } else if (ext === "pdf") {
+    previewHtml = '<embed src="'+url+'" type="application/pdf" width="100%" height="500px">';
+  } else {
+    window.open(url, '_blank');
+    return;
+  }
+  $('#preview-area').html(previewHtml);
+  $('#preview-modal').modal('open');
+});
+// Star/unstar document
+$(document).on('click', '.star-doc', function(e) {
+  e.preventDefault();
+  var $icon = $(this).find('i');
+  var docId = $(this).data('doc-id');
+  $.post({
+    url: '/toggle_document_star/',
+    data: {doc_id: docId, csrfmiddlewaretoken: $('[name=csrfmiddlewaretoken]').val()},
+    success: function(data) {
+      if (data.success) {
+        $icon.text(data.starred ? 'star' : 'star_border');
+        M.toast({html: data.starred ? 'Document starred!' : 'Document unstarred!'});
+      }
+    }
+  });
+});
+// Star/unstar folder
+$(document).on('click', '.star-folder', function(e) {
+  e.preventDefault();
+  var $icon = $(this).find('i');
+  var folderId = $(this).data('folder-id');
+  $.post({
+    url: '/toggle_folder_star/',
+    data: {folder_id: folderId, csrfmiddlewaretoken: $('[name=csrfmiddlewaretoken]').val()},
+    success: function(data) {
+      if (data.success) {
+        $icon.text(data.starred ? 'star' : 'star_border');
+        M.toast({html: data.starred ? 'Folder starred!' : 'Folder unstarred!'});
+      }
+    }
+  });
+});
+</script>
+{% endblock %}

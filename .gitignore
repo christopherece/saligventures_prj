@@ -1,0 +1,39 @@
+# Django/Python
+__pycache__/
+*.py[cod]
+*.sqlite3
+*.log
+*.pot
+*.pyc
+*.pyo
+*.pyd
+*.db
+*.DS_Store
+*.swp
+*.swo
+*.bak
+*.tmp
+.env
+.venv
+venv/
+ENV/
+build/
+dist/
+.eggs/
+*.egg-info/
+.coverage
+htmlcov/
+.mypy_cache/
+.pytest_cache/
+/media/
+/staticfiles/
+node_modules/
+
+# VSCode
+.vscode/
+
+# macOS
+.DS_Store
+
+# JetBrains
+.idea/
